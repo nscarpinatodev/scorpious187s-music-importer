@@ -1,0 +1,115 @@
+<div class="smi-layout">
+  <div class="smi-body">
+    {{#if reviewing}}
+    <div class="smi-columns">
+      <div class="smi-field">
+        <label for="{{id}}-destination">{{localize "SMI.AddTo"}}</label>
+        <select id="{{id}}-destination" name="destination">
+          {{#if needsDestination}}<option value="" selected disabled>{{localize "SMI.ChoosePlaylist"}}</option>{{/if}}
+          {{selectOptions playlists selected=destination}}
+        </select>
+        {{#if isNew}}
+        <input type="text" id="{{id}}-new" name="newName" value="{{newName}}" aria-label="{{localize "SMI.NewName"}}">
+        {{/if}}
+        {{#if parents}}
+        <label for="{{id}}-parent">{{localize "SMI.PlaylistFolder"}}</label>
+        <select id="{{id}}-parent" name="parent">{{selectOptions parents selected=parent}}</select>
+        {{/if}}
+      </div>
+      <div class="smi-field">
+        <label for="{{id}}-folder">{{localize "SMI.SaveIn"}}</label>
+        <file-picker id="{{id}}-folder" name="folder" type="folder" noupload value="{{folder}}" placeholder="music"></file-picker>
+        {{#if folderError}}<p class="smi-note smi-error">{{folderError}}</p>
+        {{else}}<p class="smi-note">{{folderHint}}</p>{{/if}}
+      </div>
+    </div>
+    {{else}}
+    <div class="smi-field">
+      <strong role="status">{{heading}}</strong>
+      {{#if (eq stage "busy")}}
+      <div class="smi-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{percent}}"><div style="width: {{percent}}%"></div></div>
+      {{/if}}
+      {{#if hint}}<p class="smi-note">{{hint}}</p>{{/if}}
+    </div>
+    {{/if}}
+
+    {{#if rows.length}}
+    <ol class="smi-tracks{{#if reviewing}} smi-movable{{/if}}">
+      {{#each rows}}
+      {{#if heading}}
+      <li data-group="{{key}}" class="smi-group">
+        <input type="checkbox" class="smi-on" id="{{id}}-on" aria-label="{{localize "SMI.IncludeAll" name=name}}" {{checked on}} {{disabled locked}}>
+        <i class="fa-solid fa-list-music" inert></i>
+        <input type="text" class="smi-name" id="{{id}}-name" value="{{name}}" aria-label="{{localize "SMI.NewName"}}" {{#if locked}}readonly{{/if}}>
+        <span class="smi-number">{{count}}</span>
+      </li>
+      {{else}}
+      <li data-track="{{id}}" class="{{#if dim}}smi-dim{{/if}}">
+        {{#if @root.reviewing}}
+        <span class="smi-grip" id="{{id}}-grip" role="button" tabindex="0" draggable="true" data-tooltip="SMI.MoveHint"
+              aria-label="{{localize "SMI.Move" name=name position=position total=total}}"><i class="fa-solid fa-grip-vertical" inert></i></span>
+        {{/if}}
+        <input type="checkbox" class="smi-on" id="{{id}}-on" aria-label="{{localize "SMI.Include" name=name}}" {{checked on}} {{disabled locked}}>
+        <button type="button" class="smi-icon" data-action="listen" {{disabled locked}}
+                aria-label="{{#if listening}}{{localize "SMI.StopListening" name=name}}{{else}}{{localize "SMI.Listen" name=name}}{{/if}}">
+          <i class="fa-solid {{#if listening}}fa-stop{{else}}fa-play{{/if}}" inert></i>
+        </button>
+        <input type="text" class="smi-name" id="{{id}}-name" value="{{name}}" aria-label="{{localize "SMI.TrackName"}}" data-tooltip-text="{{fileName}}" {{#if locked}}readonly{{/if}}>
+        <span class="smi-number smi-length">{{length}}</span>
+        <span class="smi-number">{{size}}</span>
+        {{#if choice}}
+        <select class="smi-choice" id="{{id}}-choice" aria-label="{{localize "SMI.AlreadyThere" name=name}}">{{selectOptions @root.duplicates selected=choice}}</select>
+        {{else}}
+        <span class="smi-status" style="--smi-dot: {{color}}">{{status}}</span>
+        {{/if}}
+      </li>
+      {{/if}}
+      {{/each}}
+    </ol>
+    {{#if sortNote}}<p class="smi-note" role="status">{{localize "SMI.SortNote"}}</p>{{/if}}
+    {{else}}
+    <p class="smi-empty">{{localize "SMI.NoFiles"}}</p>
+    {{/if}}
+
+    {{#if (and reviewing rows.length)}}
+    <details class="smi-options" data-sync="options">
+      <summary>{{localize "SMI.Options.Title"}}</summary>
+      <div class="smi-columns">
+        <div class="smi-field">
+          <label class="smi-check"><input type="checkbox" name="setVolume" {{checked options.setVolume}}> {{localize "SMI.Options.SetVolume"}}</label>
+          {{#if options.setVolume}}
+          <div class="smi-volume"><input type="range" name="volume" min="0" max="1" step="0.05" value="{{options.volume}}" aria-label="{{localize "SMI.Options.Volume"}}"><output>{{volumePercent}}%</output></div>
+          {{else}}<p class="smi-note">{{localize "SMI.Options.VolumeHint"}}</p>{{/if}}
+        </div>
+        <div class="smi-field">
+          <label for="{{id}}-channel">{{localize "SMI.Options.Channel"}}</label>
+          <select id="{{id}}-channel" name="channel">{{selectOptions channels selected=options.channel}}</select>
+        </div>
+        <div class="smi-field">
+          <label for="{{id}}-fade">{{localize "SMI.Options.Fade"}}</label>
+          <input type="number" id="{{id}}-fade" name="fade" min="0" step="100" value="{{options.fade}}" placeholder="{{localize "SMI.Options.FadeDefault"}}">
+        </div>
+        <div class="smi-field">
+          <label class="smi-check"><input type="checkbox" name="repeat" {{checked options.repeat}}> {{localize "SMI.Options.Repeat"}}</label>
+        </div>
+      </div>
+    </details>
+    {{/if}}
+  </div>
+
+  <footer class="smi-footer">
+    {{#if reviewing}}
+    <span>{{summary}}</span>
+    <button type="button" data-action="addFiles"><i class="fa-solid fa-plus" inert></i> {{localize "SMI.AddFiles"}}</button>
+    <button type="submit" class="smi-primary" {{disabled (not ready)}}>{{importLabel}}</button>
+    {{else if (eq stage "busy")}}
+    <span>{{localize "SMI.CloseHint"}}</span>
+    <button type="button" data-action="stop" {{disabled stopping}}>{{localize (ifThen stopping "SMI.Stopping" (ifThen waiting "SMI.CancelImport" "SMI.Stop"))}}</button>
+    {{else}}
+    <span></span>
+    {{#if canUndo}}<button type="button" data-action="undo" data-tooltip="SMI.UndoHint"><i class="fa-solid fa-rotate-left" inert></i> {{localize "SMI.Undo"}}</button>{{/if}}
+    {{#if retryLabel}}<button type="button" data-action="retry">{{retryLabel}}</button>{{/if}}
+    <button type="button" class="smi-primary" data-action="done">{{localize "SMI.Done"}}</button>
+    {{/if}}
+  </footer>
+</div>

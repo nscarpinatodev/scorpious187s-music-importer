@@ -1,0 +1,458 @@
+/*
+ * Every color, font and corner comes from the family theme (--s187-* variables,
+ * published by scorpious187s-lib on the whole page).
+ *
+ * Small print is mixed from the main text color: --s187-text-secondary is too
+ * faint to read in some themes.
+ */
+
+.smi-window,
+.smi-hint {
+  --smi-soft: color-mix(in srgb, var(--s187-text-primary) 90%, var(--s187-bg-primary));
+}
+
+/* ---------- On the Playlists tab ---------- */
+
+.header-actions .smi-open {
+  flex: 1 0 100%;
+}
+
+.smi-dragging {
+  outline: 2px dashed var(--s187-accent);
+  outline-offset: -3px;
+}
+
+.smi-dragging .smi-target > :is(.playlist-header, .folder-header) {
+  background: var(--s187-btn-bg) !important;
+  color: var(--s187-btn-text) !important;
+}
+
+.smi-dragging .smi-target > :is(.playlist-header, .folder-header) :is(.playlist-name, .folder-name, i) {
+  color: inherit !important;
+}
+
+.smi-dragging .smi-target > :is(.playlist-header, .folder-header) :is(.playlist-controls, .create-button) {
+  display: none !important;
+}
+
+.smi-dragging .smi-target > :is(.playlist-header, .folder-header)::after {
+  content: var(--smi-add-here);
+  flex: none;
+  margin-inline: auto 8px;
+  font-weight: bold;
+}
+
+/* Fixed to the tab's own box, over its contents. */
+.smi-dragging:has(> .smi-hint) {
+  position: relative;
+}
+
+.smi-hint {
+  position: absolute;
+  inset: auto 10px 12px;
+  z-index: 10;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  pointer-events: none;
+  background: var(--s187-bg-item);
+  color: var(--s187-text-primary);
+  border: 1px solid var(--s187-accent);
+  border-radius: var(--s187-radius);
+  box-shadow: 0 4px 16px var(--s187-shadow);
+  font-family: var(--s187-font-body);
+}
+
+.smi-hint span {
+  color: var(--smi-soft);
+  font-size: 0.9em;
+}
+
+/* ---------- Windows ---------- */
+
+.application.smi-window {
+  max-height: 90vh;
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+  box-shadow: 0 4px 18px var(--s187-shadow);
+  font-family: var(--s187-font-body);
+}
+
+.smi-window .window-title {
+  font-family: var(--s187-font-heading);
+}
+
+.smi-window > .window-header .header-control {
+  color: var(--s187-text-header);
+}
+
+.smi-window .window-content {
+  padding: 0;
+  overflow: hidden;
+  color: var(--s187-text-primary);
+}
+
+.smi-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(90vh - var(--header-height, 36px));
+}
+
+.smi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.smi-body > * {
+  flex: none;
+}
+
+.smi-window section {
+  display: grid;
+  gap: 10px;
+}
+
+.smi-window h3 {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--s187-border);
+  color: var(--s187-text-primary);
+  font-family: var(--s187-font-heading);
+  font-size: 1.05em;
+}
+
+.smi-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+.smi-field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+}
+
+.smi-window label {
+  color: var(--s187-text-primary);
+  font-weight: bold;
+}
+
+.smi-window .smi-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: normal;
+}
+
+.smi-window .smi-note {
+  margin: 0;
+  color: var(--smi-soft);
+  font-size: 0.9em;
+}
+
+.smi-window .smi-error {
+  color: var(--s187-text-primary);
+  padding-left: 8px;
+  border-left: 3px solid var(--s187-failed-col);
+}
+
+.smi-row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 4px 14px;
+}
+
+.smi-row > label {
+  padding-top: 6px;
+}
+
+.smi-window :is(select, input[type="text"], input[type="number"]) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+  font-family: inherit;
+}
+
+.smi-window :is(select, input)::placeholder {
+  color: var(--smi-soft);
+}
+
+.smi-window option {
+  background: var(--s187-bg-item);
+  color: var(--s187-text-primary);
+}
+
+/* Drawn here: in dark themes Foundry's empty box has no visible edge. */
+.smi-window input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background: var(--s187-bg-item);
+  border: 1px solid var(--s187-text-primary);
+  border-radius: 3px;
+}
+
+.smi-window input[type="checkbox"]::before {
+  position: static;
+  width: auto;
+  height: auto;
+  content: "\f00c";
+  color: transparent;
+  font: 900 12px/1 var(--font-awesome, "Font Awesome 7 Pro");
+}
+
+.smi-window input[type="checkbox"]::after {
+  content: none;
+}
+
+.smi-window input[type="checkbox"]:checked {
+  background: var(--s187-text-primary);
+}
+
+.smi-window input[type="checkbox"]:checked::before {
+  color: var(--s187-bg-primary);
+}
+
+.smi-window input[type="checkbox"]:disabled {
+  opacity: 0.45;
+}
+
+.smi-window input[type="range"] {
+  --range-track-color: var(--s187-bg-item);
+  --range-track-border-color: var(--s187-text-primary);
+  --range-thumb-background-color: var(--s187-accent);
+  --range-thumb-border-color: var(--s187-text-primary);
+}
+
+.smi-window .window-content button {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  background: var(--s187-bg-item);
+  color: var(--s187-text-primary);
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+}
+
+/* Not on Foundry's icon buttons, whose symbols come from their font. */
+.smi-window .window-content button:not(.icon) {
+  font-family: inherit;
+}
+
+.smi-window .window-content button:hover:not(:disabled) {
+  background: var(--s187-bg-item-hover);
+  box-shadow: none;
+}
+
+.smi-window .window-content button:disabled {
+  opacity: 0.55;
+}
+
+.smi-window .window-content button.smi-primary {
+  background: var(--s187-btn-bg);
+  color: var(--s187-btn-text);
+  font-weight: bold;
+}
+
+.smi-window .window-content button.smi-primary:hover:not(:disabled) {
+  background: var(--s187-btn-hover);
+}
+
+.smi-window .window-content button.smi-icon {
+  padding: 4px;
+  background: none;
+  border-color: transparent;
+}
+
+.smi-window .window-content :is(button, select, input, summary, .smi-grip):focus-visible {
+  outline: 2px solid var(--s187-accent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* ---------- Track list ---------- */
+
+.smi-window .smi-tracks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+}
+
+.smi-window .smi-tracks li {
+  display: grid;
+  grid-template-columns: 20px 30px minmax(0, 1fr) 42px 68px 184px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 9px;
+  background: var(--s187-bg-item);
+  border-bottom: 1px solid var(--s187-border-light);
+}
+
+.smi-window .smi-tracks.smi-movable li {
+  grid-template-columns: 14px 20px 30px minmax(0, 1fr) 42px 68px 184px;
+}
+
+.smi-window .smi-tracks li.smi-group {
+  grid-template-columns: 20px 20px minmax(0, 1fr) 80px;
+  background: var(--s187-bg-secondary);
+}
+
+.smi-group .smi-name {
+  font-weight: bold;
+}
+
+.smi-grip {
+  color: var(--smi-soft);
+  text-align: center;
+  cursor: grab;
+}
+
+.smi-window .smi-moving {
+  outline: 2px dashed var(--s187-accent);
+  outline-offset: -2px;
+}
+
+.smi-window .smi-tracks li:last-child {
+  border-bottom: none;
+}
+
+.smi-window .smi-dim > :not(.smi-on, .smi-grip, .smi-status, .smi-choice) {
+  opacity: 0.55;
+}
+
+.smi-number {
+  color: var(--smi-soft);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.smi-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.smi-status::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--smi-dot);
+}
+
+.smi-empty {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  border: 1px dashed var(--s187-border);
+  border-radius: var(--s187-radius);
+}
+
+/* ---------- Options, progress, footer ---------- */
+
+.smi-options {
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+}
+
+.smi-options summary {
+  padding: 8px 10px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.smi-options .smi-columns {
+  padding: 4px 10px 12px;
+}
+
+.smi-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.smi-volume output {
+  min-width: 3em;
+  text-align: right;
+}
+
+.smi-meter {
+  height: 12px;
+  background: var(--s187-bg-item);
+  border: 1px solid var(--s187-border);
+  border-radius: var(--s187-radius);
+  overflow: hidden;
+}
+
+.smi-meter > div {
+  height: 100%;
+  background: var(--s187-accent);
+  transition: width 0.2s;
+}
+
+.smi-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--s187-bg-secondary);
+  border-top: 1px solid var(--s187-border);
+}
+
+.smi-footer > span {
+  flex: 1;
+}
+
+/* ---------- Narrow windows ---------- */
+
+.smi-body {
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .smi-columns,
+  .smi-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .smi-window .smi-tracks li {
+    grid-template-columns: 20px 30px minmax(0, 1fr) 42px;
+  }
+
+  .smi-window .smi-tracks.smi-movable li:not(.smi-group) {
+    grid-template-columns: 14px 20px 30px minmax(0, 1fr) 42px;
+  }
+
+  .smi-tracks .smi-length + .smi-number {
+    display: none;
+  }
+
+  .smi-tracks :is(.smi-status, .smi-choice) {
+    grid-column: 3 / -1;
+  }
+
+  .smi-movable :is(.smi-status, .smi-choice) {
+    grid-column: 4 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smi-meter > div { transition: none; }
+}

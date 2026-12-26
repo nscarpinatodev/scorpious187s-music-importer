@@ -2,7 +2,7 @@
 
 Module id: `scorpious187s-music-importer`. Foundry v14, any game system. Requires `scorpious187s-lib`.
 
-The [mockup](mockup/index.html) shows every screen described here.
+Versions 0.1 and 0.2 are built. The [mockup](mockup/index.html) shows the original design.
 
 ## What it does
 
@@ -20,7 +20,7 @@ The files upload to your configured folder and appear in the playlist as ordinar
 | --- | --- |
 | Drop on a playlist | That playlist is selected in the import window. |
 | Drop elsewhere on the tab | Uses the "Dropped outside a playlist" setting: ask, create a new playlist, or always use one playlist. |
-| Import Music button | Opens the same window with a file picker. Also on each playlist's right-click menu. |
+| Import Music button | Opens the same window, where Add Files picks files from your computer. Also on each playlist's right-click menu. |
 | Import window | Choose the playlist and folder, rename tracks, listen before uploading, leave tracks out. |
 | Skip the review | Hold Shift while dropping, or turn the review off in settings. |
 | Files already in the folder | Use the existing file (default), keep both, replace, or skip. |
@@ -31,11 +31,16 @@ The files upload to your configured folder and appear in the playlist as ordinar
 
 ### Version 0.2: larger imports
 
-- Drop a folder to make a playlist from it, or several folders to make several playlists
-- Drop on a playlist folder to create the new playlist inside it
-- Read titles and track numbers stored in the files
-- Drag to reorder tracks before importing
-- Hover over the Playlists tab icon while dragging to switch to that tab
+| Feature | Behavior |
+| --- | --- |
+| Drop folders | Each folder that holds music becomes a playlist. "Disc 1", "CD2" and "Side A" folders count as part of the folder above them. Hidden files are ignored. |
+| Drop folders on a playlist | Everything goes into that playlist. The window can still switch to one playlist per folder. |
+| Drop on a folder of playlists | New playlists are made inside it. The window has the same choice. |
+| Stored titles and numbers | Read from MP3, AAC, FLAC, Ogg, Opus, M4A and WAV files. Numbers set the order only when every track in a folder has its own. |
+| Reorder | Drag by the handle or use the arrow keys. Tracks can move between new playlists. |
+| Hover to open the tab | Half a second over the Playlists icon opens the tab. A drop on the icon works too. |
+
+New playlists use manual sorting, because Foundry's default is by name and would hide the order of the import.
 
 ### Not planned
 
@@ -46,11 +51,11 @@ Converting formats, changing loudness, downloading from links, and playback feat
 | Setting | Default |
 | --- | --- |
 | Upload folder | `music`, shared by all worlds |
-| Sort into subfolders | One per playlist |
+| Sort into subfolders | One per playlist. Can also match the dropped folders. |
 | If a file already exists | Use the file already there |
 | When files are dropped | Review before importing |
 | Dropped outside a playlist | Ask which playlist |
-| Clean up names | Remove track numbers, turn underscores into spaces |
+| Track names | Use stored titles and track numbers, remove track numbers from file names, turn underscores into spaces |
 | Other import modules | Music Importer handles drops. Shown only when one is active. |
 
 All are world settings. Folders inside `modules/` and `systems/` are refused, because updates erase them.
@@ -70,18 +75,22 @@ Other modules replace the Playlists tab or patch its methods. This one does neit
 
 ### What was checked
 
-Checked on Foundry 14.371 with dnd5e 6.1.2 on 2026-12-26. "Tested" means a throwaway prototype of the listener ran in a test world, using simulated drop events. "Read" means source code only.
+Checked on Foundry 14.371 with dnd5e 6.1.2 on 2026-12-26. "Tested" means the module ran in a test world with the module switched on, using simulated drops with real uploads. "Read" means source code only.
 
 | Module | What it does to the tab | Result |
 | --- | --- | --- |
-| The Sound of Silence 14.16.1 | Wraps tab methods, adds buttons to each playlist | Tested. Drops land on the right playlist, its buttons still appear, dragging tracks still works. |
-| Monk's Sound Enhancements 14.01 | Replaces the tab with its own version | Tested together with The Sound of Silence. Same result. |
-| Playlist Enchantment 2.0.3 | Replaces the tab, **and uploads dropped files itself** | Read. Needs rule 3 and the "Other import modules" setting. |
-| Playlist Importer 14.0.2 | Adds buttons, **and accepts dropped files itself** | Read. Same handling. |
+| The Sound of Silence 14.16.1 | Wraps tab methods, adds buttons to each playlist | Tested. Drops land on the right playlist and dragging tracks still works. Its playlist buttons only appear after the tab redraws once, with or without this module. |
+| Monk's Sound Enhancements 14.01 | Replaces the tab with its own version | Tested with the others on. Same result. |
+| Playlist Enchantment 2.0.3 | Replaces the tab, **and uploads dropped files itself** | Tested with the others on. One drop made one upload and one track. |
+| Playlist Importer 14.0.2 | Adds buttons, **and accepts dropped files itself** | Tested with the others on. Same result. |
 | Dynamic Soundscapes 5.0.0 | Adds a button and changes playback buttons | Read. No overlap found. |
 | Tabletop RPG Music Filter 2.0.1 | Adds a button and a menu entry | Read. No overlap found. |
 
-Still to test: a real drag from the desktop, Playlist Enchantment and Playlist Importer running, and adding tracks to a playlist while it plays.
+Folder drops and the tab hover were tested with all four on together as well.
+
+Also tested: a 200-file folder, dragging tracks to reorder with a real mouse, adding a track to a playlist while it plays, file and folder names with spaces and symbols, a popped-out tab, and a player without upload permission.
+
+Folder drops used real folder objects from the browser's own file system. Still to test: a real drag from the desktop, large files, hosted servers, and a Pathfinder or Starfinder world.
 
 ## Foundry behavior the module has to handle
 
@@ -90,6 +99,7 @@ Still to test: a real drag from the desktop, Playlist Enchantment and Playlist I
 - **New tracks all get the same sort position.** The module sets `sort` so that manually ordered playlists keep the import order. Playlists sort alphabetically by default.
 - **Foundry accepts MIDI files, but browsers can't play them.** They are listed but cannot be selected.
 - **Progress is per file.** Foundry's upload function does not report progress within a file. Uploads go through `CONFIG.ux.FilePicker` so that hosts that replace it still work.
+- **Storage is Foundry's user data only.** S3 and other storage are refused for now.
 - **Foundry already has a Bulk Import** for files that are on the server. This module covers files that are on your computer.
 
 ## Theming
@@ -98,7 +108,7 @@ Still to test: a real drag from the desktop, Playlist Enchantment and Playlist I
 - No colors, fonts or corner sizes are written into the stylesheet.
 - Parts drawn on the tab while dragging use the same variables. The library sets them on the whole page, so they work outside its windows.
 - Status is always written in words, with a colored dot as an extra.
-- Small print is mixed from `--s187-text-primary`. `--s187-text-secondary` falls below the usual 4.5:1 contrast guideline in 11 of the library's 56 themes.
+- Small print is mixed from `--s187-text-primary`. `--s187-text-secondary` falls below the usual 4.5:1 contrast guideline in 11 of the library's themes.
 - Main buttons use the library's button colors. Arcane, Frost and Asylum are a little below that guideline (3.3 to 4.3). That is best fixed in the library, for every module at once.
 
 ## Files
@@ -109,23 +119,23 @@ scripts/
   main.js         startup, hooks, public API
   lib.js          the one import of scorpious187s-lib
   constants.js    ids and setting names
-  settings.js     settings and the settings window
+  settings.js     settings and permission checks
+  settings-app.js the settings window
   drop.js         listeners and highlighting on the tab
-  files.js        file types, names, duplicate check
+  files.js        names, folders, order, duplicate check
+  tags.js         titles and track numbers stored in files
   importer.js     upload queue, track creation, undo
+  io.js           the Foundry calls the queue makes
   import-app.js   the import window
 templates/  styles/  lang/en.json
 ```
 
-`files.js` and the queue in `importer.js` do not touch the screen, so they can be tested in Node.
+`files.js`, `tags.js` and the queue in `importer.js` do not touch the screen, so they can be tested in Node.
 
 Other modules and macros get `game.modules.get('scorpious187s-music-importer').api.open({ playlist, files })`.
 
-## Build order
+## Next steps
 
-1. Settings, folder check, duplicate check and upload queue, with Node tests
-2. Import window
-3. Drop listeners, button and menu entry
-4. Test with each module in the table above, on D&D 5e and one Pathfinder or Starfinder world
-5. Release 0.1.0 and add the module to the update feed
-6. Version 0.2 features
+1. Test a real drag from the desktop, and a Pathfinder or Starfinder world
+2. Release, and add the module to the update feed
+3. Consider S3 and other storage, if anyone needs it

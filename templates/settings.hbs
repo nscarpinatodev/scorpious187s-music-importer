@@ -1,0 +1,63 @@
+<div class="smi-layout">
+  <div class="smi-body">
+    <section>
+      <h3>{{localize "SMI.Settings.Files"}}</h3>
+      <div class="smi-row">
+        <label for="smi-s-folder">{{localize "SMI.Settings.Folder.Label"}}</label>
+        <div class="smi-field">
+          <file-picker id="smi-s-folder" name="uploadFolder" type="folder" noupload value="{{values.uploadFolder}}" placeholder="music"></file-picker>
+          <p class="smi-note smi-error" role="alert" hidden></p>
+          <p class="smi-note">{{localize "SMI.Settings.Folder.Hint"}}</p>
+        </div>
+      </div>
+      <div class="smi-row">
+        <label for="smi-s-sub">{{localize "SMI.Settings.Subfolders.Label"}}</label>
+        <select id="smi-s-sub" name="subfolders">{{selectOptions choices.subfolders selected=values.subfolders}}</select>
+      </div>
+      <div class="smi-row">
+        <label for="smi-s-dup">{{localize "SMI.Settings.Duplicates.Label"}}</label>
+        <div class="smi-field">
+          <select id="smi-s-dup" name="duplicates">{{selectOptions choices.duplicates selected=values.duplicates}}</select>
+          <p class="smi-note">{{localize "SMI.Settings.Duplicates.Hint"}}</p>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h3>{{localize "SMI.Settings.Dropping"}}</h3>
+      <div class="smi-row">
+        <label for="smi-s-drop">{{localize "SMI.Settings.OnDrop.Label"}}</label>
+        <div class="smi-field">
+          <select id="smi-s-drop" name="onDrop">{{selectOptions choices.onDrop selected=values.onDrop}}</select>
+          <p class="smi-note">{{localize "SMI.Settings.OnDrop.Hint"}}</p>
+        </div>
+      </div>
+      <div class="smi-row">
+        <label for="smi-s-out">{{localize "SMI.Settings.Outside.Label"}}</label>
+        <select id="smi-s-out" name="outsideDrop">{{selectOptions choices.outside selected=values.outsideDrop}}</select>
+      </div>
+      {{#if others}}
+      <div class="smi-row">
+        <label for="smi-s-oth">{{localize "SMI.Settings.Others.Label"}}</label>
+        <div class="smi-field">
+          <select id="smi-s-oth" name="otherModules">{{selectOptions choices.others selected=values.otherModules}}</select>
+          <p class="smi-note">{{others}}</p>
+        </div>
+      </div>
+      {{/if}}
+    </section>
+    <section>
+      <h3>{{localize "SMI.Settings.Names"}}</h3>
+      <div class="smi-field">
+        <label class="smi-check"><input type="checkbox" name="useTags" {{checked values.useTags}}> {{localize "SMI.Settings.UseTags"}}</label>
+        <p class="smi-note">{{localize "SMI.Settings.UseTagsHint"}}</p>
+      </div>
+      <label class="smi-check"><input type="checkbox" name="stripNumbers" {{checked values.stripNumbers}}> {{localize "SMI.Settings.StripNumbers"}}</label>
+      <label class="smi-check"><input type="checkbox" name="underscores" {{checked values.underscores}}> {{localize "SMI.Settings.Underscores"}}</label>
+    </section>
+  </div>
+  <footer class="smi-footer">
+    <span></span>
+    <button type="button" data-action="cancel">{{localize "SMI.Settings.Cancel"}}</button>
+    <button type="submit" class="smi-primary">{{localize "SMI.Settings.Save"}}</button>
+  </footer>
+</div>

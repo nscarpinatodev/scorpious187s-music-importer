@@ -1,0 +1,151 @@
+{
+  "SMI": {
+    "ImportMusic": "Import Music",
+    "ImportHere": "Import Music Here",
+    "AddHere": "Add here",
+    "NewHere": "New playlist here",
+    "AddTo": "Add to playlist",
+    "ChoosePlaylist": "Choose a playlist",
+    "NewPlaylist": "New playlist…",
+    "PlaylistPerFolder": "New playlist for each folder",
+    "PlaylistFolder": "Put new playlists in",
+    "NoPlaylistFolder": "No folder",
+    "NewPlaylistName": "Imported Music",
+    "NewName": "New playlist name",
+    "SaveIn": "Save files in",
+    "FolderHint": "The folder is created if it doesn't exist.",
+    "FolderHintEach": "Each playlist gets its own folder inside this one.",
+    "FolderHintDropped": "The folders you dropped are recreated inside this one.",
+    "NoFiles": "No files yet. Drop music on the Playlists tab, or choose Add Files.",
+    "Reading": "Reading your music files…",
+    "TrackCount": { "one": "1 track", "other": "{n} tracks" },
+    "Move": "Move {name}, {position} of {total}",
+    "MoveHint": "Drag to reorder, or use the up and down arrow keys",
+    "SortNote": "This playlist sorts its tracks by name. To keep your order, change its sorting to manual in Foundry.",
+    "IncludeAll": "Import all of {name}",
+    "TrackName": "Track name",
+    "Include": "Import {name}",
+    "Listen": "Listen to {name}",
+    "StopListening": "Stop {name}",
+    "AlreadyThere": "{name} is already in the folder",
+    "Megabytes": "{n} MB",
+    "AddFiles": "Add Files",
+    "Import": "Import",
+    "ImportTracks": { "one": "Import 1 Track", "other": "Import {n} Tracks" },
+    "Summary": { "one": "1 track, {size} to upload", "other": "{n} tracks, {size} to upload" },
+    "Duplicate": {
+      "reuse": "In folder: use that file",
+      "both": "In folder: keep both",
+      "replace": "In folder: replace it",
+      "skip": "In folder: skip"
+    },
+    "Status": {
+      "New": "New file",
+      "Midi": "Browsers can't play MIDI",
+      "Unplayable": "Can't be played here",
+      "Waiting": "Waiting",
+      "Uploading": "Uploading",
+      "Added": "Added",
+      "Reused": "Added, file reused",
+      "Failed": "Failed",
+      "Stopped": "Not imported",
+      "Skipped": "Skipped"
+    },
+    "Options": {
+      "Title": "Track options",
+      "SetVolume": "Set the volume",
+      "Volume": "Volume",
+      "VolumeHint": "When off, new tracks get your usual starting volume.",
+      "Channel": "Audio channel",
+      "ChannelDefault": "Same as playlist",
+      "Fade": "Fade (milliseconds)",
+      "FadeDefault": "Same as playlist",
+      "Repeat": "Repeat each track"
+    },
+    "Uploading": "Importing {n} of {total} to {playlist}",
+    "WaitingForOther": "Waiting for another import to finish",
+    "CloseHint": "Closing this window won't stop the import.",
+    "Stop": "Stop After This File",
+    "CancelImport": "Cancel Import",
+    "Stopping": "Stopping…",
+    "Result": { "one": "1 track added to {playlist}.", "other": "{n} tracks added to {playlist}." },
+    "ResultSeveral": "{n} tracks added to {playlists} playlists.",
+    "ResultFailed": { "one": "1 file couldn't be imported.", "other": "{n} files couldn't be imported." },
+    "FailedHint": "If a large file failed, your server or host may limit upload size.",
+    "FolderFailed": "The folder \"{folder}\" couldn't be opened or created.",
+    "RetryFailed": "Retry Failed",
+    "ImportRest": "Import Remaining",
+    "Undo": "Undo Import",
+    "UndoHint": "Removes these tracks from the playlist. The uploaded files stay in the folder.",
+    "Done": "Done",
+    "MidiSkipped": { "one": "1 MIDI file was left out. Browsers can't play MIDI.", "other": "{n} MIDI files were left out. Browsers can't play MIDI." },
+    "NothingToImport": "None of those files need importing.",
+    "NoPermission": "You need permission to browse and upload files, and to edit a playlist, before you can import music.",
+    "Drop": {
+      "Files": { "one": "1 file", "other": "{n} files" },
+      "Items": { "one": "1 item", "other": "{n} items" },
+      "Add": "Drop to add {count} to {playlist}",
+      "Folder": "Drop to make new playlists in {folder}",
+      "Choose": "Drop to import {count}",
+      "Shift": "Hold Shift to change whether you review first",
+      "NotAudio": "No audio files that Foundry can use were found.",
+      "Unreadable": "Some files in \"{folder}\" couldn't be read."
+    },
+    "FolderError": {
+      "Empty": "Enter a folder.",
+      "Remote": "Choose a folder in Foundry's user data. Other storage isn't supported yet.",
+      "Characters": "Folder names can't contain < > : \" | ? * # % or be just dots.",
+      "Package": "Choose a folder outside modules and systems. Updates erase files in there."
+    },
+    "Settings": {
+      "Title": "Music Importer Settings",
+      "Open": "Configure Music Importer",
+      "Hint": "Choose the upload folder and what happens when you drop music on the Playlists tab.",
+      "Files": "Files",
+      "Dropping": "Dropping files",
+      "Names": "Track names",
+      "Folder": {
+        "Label": "Upload folder",
+        "Hint": "Shared by all your worlds. Module and system folders aren't allowed, because updates erase them."
+      },
+      "Subfolders": {
+        "Label": "Sort into subfolders",
+        "playlist": "One per playlist",
+        "dropped": "Match dropped folders",
+        "none": "Don't use subfolders"
+      },
+      "Duplicates": {
+        "Label": "If a file already exists",
+        "Hint": "Foundry would normally replace it without asking.",
+        "reuse": "Use the file already there",
+        "both": "Keep both",
+        "replace": "Replace it",
+        "skip": "Skip it"
+      },
+      "OnDrop": {
+        "Label": "When files are dropped",
+        "Hint": "Hold Shift while dropping to do the other one.",
+        "review": "Review before importing",
+        "now": "Import right away"
+      },
+      "Outside": {
+        "Label": "Dropped outside a playlist",
+        "ask": "Ask which playlist",
+        "new": "Create a new playlist",
+        "playlist": "Add to {name}"
+      },
+      "Others": {
+        "Label": "Other import modules",
+        "Hint": "Also accepting files on this tab: {modules}. Only one module acts on each drop.",
+        "mine": "Music Importer handles drops",
+        "theirs": "Leave drops to the other module"
+      },
+      "UseTags": "Use titles and track numbers stored in the files",
+      "UseTagsHint": "Files without a stored title are named after the file.",
+      "StripNumbers": "Remove track numbers from file names",
+      "Underscores": "Turn underscores into spaces",
+      "Cancel": "Cancel",
+      "Save": "Save Settings"
+    }
+  }
+}
