@@ -160,5 +160,5 @@ Other modules and macros get `game.modules.get('scorpious187s-music-importer').a
 
 ## Next steps
 
-1. Release, and add the module to the update feed
+1. Test large files and hosted servers
 2. Consider S3 and other storage, if anyone needs it

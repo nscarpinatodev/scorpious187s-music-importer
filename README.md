@@ -4,6 +4,16 @@ A Foundry VTT v14 module for adding music by dropping files on the Playlists tab
 
 ![The import window, with the destination playlist, folder, and track list](docs/screenshots/review.jpg)
 
+## Installing
+
+In Foundry's setup screen, open **Add-on Modules**, choose **Install Module**, and paste this into **Manifest URL**:
+
+```
+https://github.com/nscarpinatodev/scorpious187s-music-importer/releases/latest/download/module.json
+```
+
+Foundry offers to install Scorpious187's Module Library with it. Then turn both on in your world under **Manage Modules**.
+
 ## Using it
 
 1. Drag audio files from your computer onto the Playlists tab.
