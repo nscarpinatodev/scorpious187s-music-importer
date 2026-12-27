@@ -4,12 +4,20 @@
     <div class="smi-columns">
       <div class="smi-field">
         <label for="{{id}}-destination">{{localize "SMI.AddTo"}}</label>
-        <select id="{{id}}-destination" name="destination">
+        <select id="{{id}}-destination" name="destination" {{disabled updating}}>
           {{#if needsDestination}}<option value="" selected disabled>{{localize "SMI.ChoosePlaylist"}}</option>{{/if}}
           {{selectOptions playlists selected=destination}}
         </select>
         {{#if isNew}}
         <input type="text" id="{{id}}-new" name="newName" value="{{newName}}" aria-label="{{localize "SMI.NewName"}}">
+        {{/if}}
+        {{#if makesNew}}
+        <label for="{{id}}-type">{{typeLabel}}</label>
+        <select id="{{id}}-type" name="type">
+          {{#unless type}}<option value="" selected disabled>{{localize "SMI.TypeVaries"}}</option>{{/unless}}
+          {{selectOptions types selected=type}}
+        </select>
+        <p class="smi-note">{{typeHint}}</p>
         {{/if}}
         {{#if parents}}
         <label for="{{id}}-parent">{{localize "SMI.PlaylistFolder"}}</label>
@@ -17,7 +25,7 @@
         {{/if}}
       </div>
       <div class="smi-field">
-        <label for="{{id}}-folder">{{localize "SMI.SaveIn"}}</label>
+        <label for="{{id}}-folder">{{localize (ifThen updating "SMI.LookIn" "SMI.SaveIn")}}</label>
         <file-picker id="{{id}}-folder" name="folder" type="folder" noupload value="{{folder}}" placeholder="music"></file-picker>
         {{#if folderError}}<p class="smi-note smi-error">{{folderError}}</p>
         {{else}}<p class="smi-note">{{folderHint}}</p>{{/if}}
@@ -41,6 +49,7 @@
         <input type="checkbox" class="smi-on" id="{{id}}-on" aria-label="{{localize "SMI.IncludeAll" name=name}}" {{checked on}} {{disabled locked}}>
         <i class="fa-solid fa-list-music" inert></i>
         <input type="text" class="smi-name" id="{{id}}-name" value="{{name}}" aria-label="{{localize "SMI.NewName"}}" {{#if locked}}readonly{{/if}}>
+        <select class="smi-type" id="{{id}}-type" aria-label="{{localize "SMI.TypeOfNamed" name=name}}" {{disabled locked}}>{{selectOptions @root.types selected=type}}</select>
         <span class="smi-number">{{count}}</span>
       </li>
       {{else}}
@@ -54,21 +63,21 @@
                 aria-label="{{#if listening}}{{localize "SMI.StopListening" name=name}}{{else}}{{localize "SMI.Listen" name=name}}{{/if}}">
           <i class="fa-solid {{#if listening}}fa-stop{{else}}fa-play{{/if}}" inert></i>
         </button>
-        <input type="text" class="smi-name" id="{{id}}-name" value="{{name}}" aria-label="{{localize "SMI.TrackName"}}" data-tooltip-text="{{fileName}}" {{#if locked}}readonly{{/if}}>
+        <input type="text" class="smi-name" id="{{id}}-name" value="{{name}}" aria-label="{{localize "SMI.TrackName"}}" data-tooltip-text="{{details}}" {{#if locked}}readonly{{/if}}>
         <span class="smi-number smi-length">{{length}}</span>
         <span class="smi-number">{{size}}</span>
         {{#if choice}}
-        <select class="smi-choice" id="{{id}}-choice" aria-label="{{localize "SMI.AlreadyThere" name=name}}">{{selectOptions @root.duplicates selected=choice}}</select>
+        <select class="smi-choice" id="{{id}}-choice" aria-label="{{name}}: {{found}}" data-tooltip-text="{{found}}">{{selectOptions choices selected=choice}}</select>
         {{else}}
-        <span class="smi-status" style="--smi-dot: {{color}}">{{status}}</span>
+        <span class="smi-status" style="--smi-dot: {{color}}"><span>{{status}}</span></span>
         {{/if}}
       </li>
       {{/if}}
       {{/each}}
     </ol>
     {{#if sortNote}}<p class="smi-note" role="status">{{localize "SMI.SortNote"}}</p>{{/if}}
-    {{else}}
-    <p class="smi-empty">{{localize "SMI.NoFiles"}}</p>
+    {{else if (not (and updating folderError))}}
+    <p class="smi-empty">{{localize (ifThen updating "SMI.NothingNew" "SMI.NoFiles")}}</p>
     {{/if}}
 
     {{#if (and reviewing rows.length)}}
@@ -90,7 +99,7 @@
           <input type="number" id="{{id}}-fade" name="fade" min="0" step="100" value="{{options.fade}}" placeholder="{{localize "SMI.Options.FadeDefault"}}">
         </div>
         <div class="smi-field">
-          <label class="smi-check"><input type="checkbox" name="repeat" {{checked options.repeat}}> {{localize "SMI.Options.Repeat"}}</label>
+          <label class="smi-check"><input type="checkbox" name="repeat" {{checked repeats}}> {{localize "SMI.Options.Repeat"}}</label>
         </div>
       </div>
     </details>
@@ -100,7 +109,7 @@
   <footer class="smi-footer">
     {{#if reviewing}}
     <span>{{summary}}</span>
-    <button type="button" data-action="addFiles"><i class="fa-solid fa-plus" inert></i> {{localize "SMI.AddFiles"}}</button>
+    {{#unless updating}}<button type="button" data-action="addFiles"><i class="fa-solid fa-plus" inert></i> {{localize "SMI.AddFiles"}}</button>{{/unless}}
     <button type="submit" class="smi-primary" {{disabled (not ready)}}>{{importLabel}}</button>
     {{else if (eq stage "busy")}}
     <span>{{localize "SMI.CloseHint"}}</span>

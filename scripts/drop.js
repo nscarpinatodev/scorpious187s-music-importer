@@ -1,4 +1,4 @@
-import { importDrop, isAudio, openImport } from './import-app.js';
+import { importDrop, isAudio, openImport, openUpdate } from './import-app.js';
 import { makeLogger } from './lib.js';
 import { MODULE_ID } from './constants.js';
 import { canCreatePlaylists, canImport, leavesDropsAlone } from './settings.js';
@@ -49,14 +49,20 @@ function addButton(root) {
   actions.append(button);
 }
 
-/** Adds Import Music Here to a playlist's right-click menu. */
+/** Adds Import Music Here and Add New Files From Folder to a playlist's right-click menu. */
 export function onPlaylistMenu(_app, entries) {
   const playlistOf = li => game.playlists.get(li.closest('[data-entry-id]')?.dataset.entryId);
+  const visible = li => canImport() && !!playlistOf(li)?.isOwner;
   entries.push({
     label: 'SMI.ImportHere',
     icon: 'fa-solid fa-file-import',
-    visible: li => canImport() && !!playlistOf(li)?.isOwner,
+    visible,
     onClick: (_event, li) => openImport({ playlist: playlistOf(li) }),
+  }, {
+    label: 'SMI.UpdateFromFolder',
+    icon: 'fa-solid fa-folder-magnifying-glass',
+    visible,
+    onClick: (_event, li) => openUpdate(playlistOf(li)),
   });
 }
 

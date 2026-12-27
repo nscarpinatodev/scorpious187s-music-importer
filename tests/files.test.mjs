@@ -60,10 +60,10 @@ test('drop decisions', () => {
 });
 
 test('existing files are matched despite case and encoding', () => {
-  const tracks = [{ fileName: 'My Song.MP3' }, { fileName: 'other.mp3' }, { fileName: '50%.mp3', choice: 'both' }];
-  F.markExisting(tracks, ['music/my%20song.mp3', 'music/50_.mp3'], 'reuse');
-  assert.deepEqual(tracks.map(t => [t.existing, t.choice]), [['music/my%20song.mp3', 'reuse'], [null, undefined], ['music/50_.mp3', 'both']]);
-  F.markExisting(tracks, [], 'reuse');
+  const tracks = [{ fileName: 'My Song.MP3' }, { fileName: 'other.mp3' }, { fileName: '50%.mp3' }];
+  F.markExisting(tracks, ['music/my%20song.mp3', 'music/50_.mp3']);
+  assert.deepEqual(tracks.map(t => t.existing), ['music/my%20song.mp3', null, 'music/50_.mp3']);
+  F.markExisting(tracks, []);
   assert.ok(tracks.every(t => t.existing === null));
 });
 
@@ -94,4 +94,50 @@ test('new tracks are ordered by folder, then stored numbers when all have one', 
   assert.deepEqual(names([t('a', 'A/Disc 2', 1, 2), t('b', 'A/Disc 1', 1, 1), t('c', 'A/Disc 1', 2, 1)]), ['b', 'c', 'a']);
   assert.deepEqual(names([t('a', 'A/Disc 2', 1), t('b', 'A/Disc 1', 1)]), ['b', 'a'], 'discs without disc numbers');
   assert.deepEqual(names([t('z', 'B'), t('y', 'A'), t('x')]), ['x', 'y', 'z']);
+});
+
+test('what happens to a file that was found', () => {
+  const settle = (track, setting) => { F.settleChoice(track, setting); return track.choice; };
+  assert.equal(settle({}, 'reuse'), undefined);
+  assert.equal(settle({ existing: 'x' }, 'replace'), 'replace');
+  assert.equal(settle({ existing: 'x' }, 'reuse'), 'reuse');
+  assert.equal(settle({ existing: 'x', differs: true }, 'reuse'), 'both', 'never another song in its place');
+  assert.equal(settle({ existing: 'x', differs: true, picked: 'reuse' }, 'reuse'), 'reuse', 'unless picked');
+  for (const [setting, choice] of [['reuse', 'reuse'], ['both', 'both'], ['replace', 'reuse'], ['skip', 'reuse']]) {
+    assert.equal(settle({ elsewhere: { path: 'x' } }, setting), choice, setting);
+  }
+  assert.equal(settle({ elsewhere: { path: 'x' }, picked: 'replace' }, 'reuse'), 'reuse', 'picked for a file in the folder');
+});
+
+test('finds songs behind other playlists by name and size', async () => {
+  const sizes = { 'music/a/Song.mp3': 10, 'music/a/other%20(2).mp3': 20, 'music/a/renamed.mp3': 30, 'modules/m/pack.mp3': 40, 'music/b/gone.mp3': null, 'music/b/same.mp3': 61 };
+  const asked = [];
+  const sizeOf = async path => { asked.push(path); return sizes[path]; };
+  const library = Object.keys(sizes).map(path => ({ path, name: path.includes('renamed') ? 'Night Watch' : '', playlist: 'P' }));
+  library.push({ path: 'https://example.com/web.mp3', name: 'web', playlist: 'P' }, { path: null, name: 'none', playlist: 'P' });
+  const t = (fileName, size, extra) => ({ fileName, name: fileName.replace(/\.\w+$/, ''), size, on: true, ...extra });
+  const tracks = [t('song.MP3', 10), t('other.mp3', 20), t('07 nw.mp3', 30, { name: 'Night Watch' }), t('pack.mp3', 40), t('gone.mp3', 5),
+    t('same.mp3', 60), t('web.mp3', 1), t('new.mp3', 9), t('same.mp3', 60), t('Song.mp3', 11, { existing: 'music/a/Song.mp3' }), t('x.mid', 10, { blocked: true })];
+  const found = await F.findSongs(tracks, library, sizeOf);
+  assert.deepEqual(found.map(f => f.elsewhere?.path ?? null), ['music/a/Song.mp3', 'music/a/other%20(2).mp3', 'music/a/renamed.mp3', ...Array(8).fill(null)]);
+  assert.equal(found[8].elsewhere.twin, tracks[5], 'the same song twice in one import');
+  assert.deepEqual(found.map(f => f.differs), [...Array(9).fill(false), true, false]);
+  assert.ok(!asked.some(p => /^(modules|https)/.test(p)));
+});
+
+test('a song listed twice only counts while the first is selected', () => {
+  const first = { on: true };
+  const second = { on: true, elsewhere: { twin: first }, choice: 'reuse' };
+  assert.deepEqual([F.foundIn(second), F.needsUpload(second)], ['list', false]);
+  first.on = false;
+  assert.deepEqual([F.foundIn(second), F.needsUpload(second)], [null, true]);
+  assert.equal(F.isSelected({ on: true, elsewhere: { path: 'x' }, choice: 'skip' }), false);
+  assert.equal(F.needsUpload({ path: 'x' }), false);
+});
+
+test('paths', () => {
+  assert.equal(F.pathKey('Music/My%20Song.mp3'), F.pathKey('music/my song.mp3'));
+  assert.equal(F.folderOf('music/my%20songs/a.mp3'), 'music/my songs');
+  assert.equal(F.folderProblem('modules/x', { reading: true }), null);
+  assert.equal(F.folderProblem('https://x/y', { reading: true }), 'Remote');
 });

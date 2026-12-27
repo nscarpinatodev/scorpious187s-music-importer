@@ -9,6 +9,8 @@ export const SETTINGS = {
   STRIP_NUMBERS: 'stripNumbers',
   UNDERSCORES: 'underscores',
   USE_TAGS: 'useTags',
+  CREDITS: 'credits',
+  TYPE: 'playlistType',
   OTHER_MODULES: 'otherModules',
 };
 

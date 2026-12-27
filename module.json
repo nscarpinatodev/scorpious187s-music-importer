@@ -2,7 +2,7 @@
   "id": "scorpious187s-music-importer",
   "title": "Scorpious187's Music Importer",
   "description": "Drop music on the Playlists tab to upload it to your folder and add it to a playlist. Works alongside The Sound of Silence and Monk's Sound Enhancements.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14.371"

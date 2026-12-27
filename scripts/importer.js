@@ -10,9 +10,10 @@ let queue = Promise.resolve();
  * its file is on the server. One failed file does not stop the others.
  *
  * Each track has a `target`, the playlist it goes to, and a `folder` for its file.
- * A target is `{ playlistId }` or, for a playlist to be made, `{ newName, parent }`,
- * where `parent` is the id of a folder of playlists. Tracks share target objects. A
- * new playlist is only made once its first file has arrived.
+ * A target is `{ playlistId }` or, for a playlist to be made, `{ newName, parent, type }`,
+ * where `parent` is the id of a folder of playlists and `type` a key of PLAYLIST_TYPES.
+ * Tracks share target objects. A new playlist is only made once its first file has
+ * arrived. A track that already has a `path` is a file on the server, and is only added.
  *
  * Everything that talks to Foundry is behind `io` (see io.js), so this class can
  * be tested in Node. Each track's `status` is one of pending, uploading, added,
@@ -104,7 +105,7 @@ export class ImportJob {
       this.#changed();
       try {
         // Kept from an earlier try that uploaded the file but could not add the track.
-        track.path ??= await this.#place(track, await this.#open(track.folder, folders));
+        track.path ??= this.#reuse(track) ?? await this.#place(track, await this.#open(track.folder, folders));
         await this.#add(track);
         track.status = 'added';
       } catch (err) {
@@ -143,6 +144,12 @@ export class ImportJob {
     this.#changed();
   }
 
+  /** The path of the same song in another playlist, or uploaded earlier in this import. */
+  #reuse({ existing, elsewhere, choice }) {
+    if (existing || !elsewhere || choice !== 'reuse') return undefined;
+    return elsewhere.path ?? elsewhere.twin.path;
+  }
+
   /** Get the track's file onto the server without overwriting anything unasked. */
   async #place(track, { taken, uploaded }) {
     let name = safeFileName(track.fileName);
@@ -151,16 +158,14 @@ export class ImportJob {
       // Only a file the user was told about may be reused or replaced. One from this
       // same import, or one that appeared since, is a different file with the same name.
       const choice = track.existing && !uploaded.has(nameKey(name)) ? track.choice : 'both';
-      if (choice === 'reuse') {
-        track.reused = true;
-        return there;
-      }
+      if (choice === 'reuse') return there;
       if (choice === 'replace') name = baseName(there);
       else name = uniqueName(name, n => taken.has(nameKey(n)));
     }
     const path = await this.io.upload(track.folder, track.file, name);
     taken.set(nameKey(name), path);
     uploaded.add(nameKey(name));
+    track.uploaded = true;
     return path;
   }
 
@@ -178,6 +183,8 @@ export class ImportJob {
       name: track.name.trim() || track.fileName,
       path: track.path,
       sort: target.sortBase + ((this.tracks.indexOf(track) + 1) * SORT_STEP),
+      ...(track.description && { description: track.description }),
+      ...this.io.soundDefaults(target),
       ...this.options,
     });
   }

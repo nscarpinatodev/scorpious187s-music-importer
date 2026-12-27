@@ -1,5 +1,6 @@
 import { ThemeManager } from './lib.js';
 import { MODULE_ID, SETTINGS } from './constants.js';
+import { playlistTypes } from './io.js';
 import { folderProblem, normalizeFolder } from './files.js';
 import { editablePlaylists, getSetting, otherImporters } from './settings.js';
 
@@ -23,6 +24,11 @@ export class SettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     body: { template: `modules/${MODULE_ID}/templates/settings.hbs`, scrollable: ['.smi-body'] },
   };
 
+  /** Foundry would also let in players who may change world settings. */
+  _canRender(options) {
+    return game.user.isGM ? super._canRender(options) : false;
+  }
+
   async _prepareContext(options) {
     const outside = choices('Outside', ['ask', 'new']);
     for (const playlist of editablePlaylists()) {
@@ -39,6 +45,7 @@ export class SettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         duplicates: choices('Duplicates', ['reuse', 'both', 'replace', 'skip']),
         onDrop: choices('OnDrop', ['review', 'now']),
         outside,
+        types: playlistTypes(),
         others: choices('Others', ['mine', 'theirs']),
       },
       others: others.length ? game.i18n.format('SMI.Settings.Others.Hint', { modules: new Intl.ListFormat(game.i18n.lang).format(others) }) : null,

@@ -28,6 +28,7 @@ function world({ files = [], sounds = [], fail = {} } = {}) {
       w.files.add(path);
       return path;
     },
+    soundDefaults: ({ type }) => type === 'ambience' ? { repeat: true } : undefined, // see io.js
     getPlaylist: id => w.playlists.get(id),
     createPlaylist: async ({ newName, parent }) => Object.assign(add(`new${++made}`, newName), { parent }),
     deletePlaylist: async p => w.playlists.delete(p.id),
@@ -62,7 +63,7 @@ test('each choice for a file that is already there', async () => {
   ]) {
     const w = world({ files: ['music/Song.mp3'] });
     const t = track('song.mp3', { choice });
-    markExisting([t], [...w.files], 'reuse');
+    markExisting([t], [...w.files]);
     await job(w, [t]).start();
     assert.deepEqual(w.uploads, uploads, choice);
     assert.equal(w.sounds('p1')[0].path, path, choice);
@@ -174,4 +175,41 @@ test('one bad folder does not stop the others', async () => {
   w.fail.folder = null;
   await j.retry();
   assert.deepEqual([statuses(j), j.folderFailed], [['added', 'added', 'added'], null]);
+});
+
+test('a song in another playlist is used without uploading or opening the folder', async () => {
+  const w = world({ files: ['music/other/a.mp3'] });
+  const tracks = [track('a.mp3', { elsewhere: { path: 'music/other/a.mp3' }, choice: 'reuse' }), track('b.mp3', { elsewhere: { path: 'music/other/b.mp3' }, choice: 'both' })];
+  await job(w, tracks).start();
+  assert.deepEqual(w.sounds('p1').map(s => s.path), ['music/other/a.mp3', 'music/b.mp3']);
+  assert.deepEqual([w.uploads, tracks.map(t => !!t.uploaded)], [['b.mp3'], [false, true]]);
+});
+
+test('a song listed twice is uploaded once, even if the first one fails', async () => {
+  const w = world();
+  const pair = () => { const a = track('a.mp3', { folder: 'music/x' }); return [a, track('a.mp3', { folder: 'music/y', elsewhere: { twin: a }, choice: 'reuse' })]; };
+  await job(w, pair()).start();
+  assert.deepEqual([w.uploads.length, w.sounds('p1').map(s => s.path)], [1, ['music/x/a.mp3', 'music/x/a.mp3']]);
+  const w2 = world({ fail: { folder: f => f === 'music/x' } });
+  const j = job(w2, pair());
+  await j.start();
+  assert.deepEqual([statuses(j), w2.sounds('p1').map(s => s.path)], [['failed', 'added'], ['music/y/a.mp3']]);
+});
+
+test('files on the server are only added', async () => {
+  const w = world();
+  await job(w, [track('a.mp3', { path: 'music/a.mp3' })]).start();
+  assert.deepEqual([w.uploads, w.opened, w.sounds('p1')[0].path], [[], [], 'music/a.mp3']);
+});
+
+test('descriptions, and fields that suit the playlist unless the user set them', async () => {
+  const w = world();
+  await job(w, [track('a.mp3', { description: '<p>x</p>' }), track('b.mp3', { description: '' })], { newName: 'N', type: 'ambience' }).start();
+  await job(w, [track('c.mp3')]).start();
+  const j = job(w, [track('d.mp3')], { newName: 'Once', type: 'ambience' });
+  j.options = { repeat: false };
+  await j.start();
+  assert.deepEqual(w.sounds('new1').map(s => [s.description, s.repeat]), [['<p>x</p>', true], [undefined, true]]);
+  assert.ok(!('repeat' in w.sounds('p1')[0]));
+  assert.equal(w.sounds('new2')[0].repeat, false);
 });

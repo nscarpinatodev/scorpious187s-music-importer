@@ -8,11 +8,13 @@ const bytes = (...parts) => new Blob(parts.map(p => typeof p === 'string' ? Uint
 const pad = n => new Uint8Array(n);
 const size = n => [n >> 21 & 127, n >> 14 & 127, n >> 7 & 127, n & 127];
 
+const credits = { artist: 'Zo\u00eb & Co', album: 'Test', copyright: 'CC BY 4.0' };
+
 test('reads files written by ffmpeg in every format', async () => {
   for (const name of ['v23.mp3', 'v24.mp3', 't.flac', 't.ogg', 't.opus', 't.m4a']) {
-    assert.deepEqual(await readTags(await fixture(name)), { title: '\u00d1ight_Watch', track: 7, disc: 2 }, name);
+    assert.deepEqual(await readTags(await fixture(name)), { title: '\u00d1ight_Watch', track: 7, disc: 2, ...credits }, name);
   }
-  assert.deepEqual(await readTags(await fixture('t.wav')), { title: '\u00d1ight_Watch', track: 7 });
+  assert.deepEqual(await readTags(await fixture('t.wav')), { title: '\u00d1ight_Watch', track: 7, ...credits });
 });
 
 test('nothing stored, or not audio at all', async () => {
@@ -52,4 +54,17 @@ test('unsynchronised ID3 2.3', async () => {
 
 test('empty titles and zero track numbers are ignored', async () => {
   assert.deepEqual(await readTags(bytes('ID3', [3, 0, 0], size(26), 'TIT2', [0, 0, 0, 3, 0, 0, 0, 32, 32], 'TRCK', [0, 0, 0, 2, 0, 0, 0], '0')), {});
+});
+
+test('several artists, and license links', async () => {
+  const frame = (id, text, flag = [0]) => [id, [0, 0, 0, text.length + flag.length, 0, 0], flag, text];
+  const frames = [...frame('TPE1', 'Ann\0Bo'), ...frame('WCOP', 'https://example.com/by', [])];
+  const length = frames.reduce((n, part) => n + part.length, 0);
+  assert.deepEqual(await readTags(bytes('ID3', [4, 0, 0], size(length), ...frames)), { artist: 'Ann, Bo', license: 'https://example.com/by' });
+
+  const comments = ['ARTIST=Ann', 'artist=Bo', 'LICENSE=CC0', 'ALBUM='];
+  const le = n => [n & 255, n >> 8, 0, 0];
+  const body = [le(0), le(comments.length), ...comments.flatMap(c => [le(c.length), c])];
+  const total = body.reduce((n, part) => n + part.length, 0);
+  assert.deepEqual(await readTags(bytes('fLaC', [0x84, 0, 0, total], ...body)), { artist: 'Ann, Bo', license: 'CC0' });
 });

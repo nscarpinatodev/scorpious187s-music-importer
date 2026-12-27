@@ -22,9 +22,25 @@ function stem(name) {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/** Do something with every item, a few at a time. */
+export async function pool(items, size, work) {
+  const waiting = [...items].reverse();
+  const next = async () => { while (waiting.length) await work(waiting.pop()); };
+  await Promise.all(Array.from({ length: size }, next));
+}
+
 /** Two names with the same key are the same file on a Windows or Mac server. */
 export function nameKey(name) {
   return name.normalize('NFC').toLowerCase();
+}
+
+/** Two paths with the same key are the same file, whether or not they are URL-encoded. */
+export function pathKey(path) {
+  return nameKey(decode(String(path)));
+}
+
+export function folderOf(path) {
+  return decode(String(path)).split('/').slice(0, -1).join('/');
 }
 
 /* -------------------------------------------- */
@@ -97,14 +113,14 @@ export function normalizeFolder(path) {
 
 /**
  * Why files cannot go in a folder: a key under SMI.FolderError, or null.
- * Expects a normalized path.
+ * Expects a normalized path. Reading from a module's or system's folder is harmless.
  */
-export function folderProblem(path) {
+export function folderProblem(path, { reading = false } = {}) {
   if (!path) return 'Empty';
   if (/^(https?|s3):/i.test(path)) return 'Remote';
   const parts = path.split('/');
   if (parts.some(p => /^\.+$/.test(p) || /[<>:"|?*#%\u0000-\u001f]/.test(p))) return 'Characters';
-  if (/^(modules|systems)$/i.test(parts[0])) return 'Package';
+  if (!reading && /^(modules|systems)$/i.test(parts[0])) return 'Package';
   return null;
 }
 
@@ -179,14 +195,100 @@ export function decideDrop({ playlistId, inFolder, playlists = 0, shift, onDrop,
 
 /** Will this track be imported? */
 export function isSelected(track) {
-  return track.on && !track.blocked && !(track.existing && track.choice === 'skip');
+  return track.on && !track.blocked && !(foundIn(track) && track.choice === 'skip');
 }
 
-/** Mark the tracks whose file is already in the folder. */
-export function markExisting(tracks, paths, defaultChoice) {
+/* -------------------------------------------- */
+/*  Files that are already there                */
+/* -------------------------------------------- */
+
+/** What can be done about a file, by where it was found. */
+export const CHOICES = {
+  folder: ['reuse', 'both', 'replace', 'skip'],
+  playlist: ['reuse', 'both', 'skip'],
+  list: ['reuse', 'both', 'skip'],
+};
+
+/**
+ * Where a track's file was found: in the upload folder, in another playlist, earlier
+ * in the same import, or null. An earlier track only counts while it is selected.
+ */
+export function foundIn({ existing, elsewhere }) {
+  if (existing) return 'folder';
+  if (elsewhere?.twin) return isSelected(elsewhere.twin) ? 'list' : null;
+  return elsewhere ? 'playlist' : null;
+}
+
+/** Does this track have a file to send? */
+export function needsUpload(track) {
+  return !track.path && !(foundIn(track) && track.choice === 'reuse');
+}
+
+/** Mark the tracks whose file name is already in the folder. */
+export function markExisting(tracks, paths) {
   const byName = new Map(paths.map(p => [nameKey(baseName(p)), p]));
-  for (const track of tracks) {
-    track.existing = byName.get(nameKey(safeFileName(track.fileName))) ?? null;
-    if (track.existing) track.choice ??= defaultChoice;
+  for (const track of tracks) track.existing = byName.get(nameKey(safeFileName(track.fileName))) ?? null;
+}
+
+/** Two songs that share a key may be the same. "Song (2).mp3" is what uniqueName makes of a copy. */
+function songKeys(fileName, name) {
+  const ext = extension(fileName);
+  return [`file:${nameKey(stem(fileName).replace(/ \(\d+\)$/, ''))}.${ext}`, `name:${nameKey(name ?? '')}.${ext}`];
+}
+
+/**
+ * Compare tracks with the files behind the playlists, and with each other. Files are
+ * the same song when the file name or track name matches and so does the exact size.
+ * Expects `markExisting` to have run.
+ * @param {object[]} tracks
+ * @param {{path: string, name: string, playlist: string}[]} library  Tracks in playlists.
+ * @param {(path: string) => Promise<number|null>} sizeOf              Null if the file is gone or unknown.
+ * @returns {Promise<{differs: boolean, elsewhere: object|null}[]>} For each track: whether
+ *   the file in the folder is a different one, and where else the song is, as
+ *   `{path, playlist}` or `{twin}` for an earlier track of this import.
+ */
+export async function findSongs(tracks, library, sizeOf) {
+  const index = new Map();
+  for (const sound of library) {
+    // Not from other sites, or from modules and systems, whose updates can remove them.
+    if (!sound.path || folderProblem(folderOf(sound.path))) continue;
+    for (const key of songKeys(baseName(sound.path), sound.name)) {
+      if (!index.has(key)) index.set(key, new Map());
+      index.get(key).set(pathKey(sound.path), sound);
+    }
   }
+  const found = new Map(tracks.map(track => [track, { differs: false, elsewhere: null }]));
+  await pool(tracks.filter(track => !track.blocked), 8, async track => {
+    if (track.existing) {
+      const size = await sizeOf(track.existing);
+      found.get(track).differs = size !== null && size !== track.size;
+      return;
+    }
+    const candidates = new Map(songKeys(safeFileName(track.fileName), track.name).flatMap(key => [...index.get(key) ?? []]));
+    for (const { path, playlist } of candidates.values()) {
+      if (await sizeOf(path) !== track.size) continue;
+      found.get(track).elsewhere = { path, playlist };
+      return;
+    }
+  });
+  const first = new Map();
+  for (const track of tracks) {
+    if (track.blocked) continue;
+    const key = `${nameKey(track.fileName)}|${track.size}`;
+    if (!first.has(key)) first.set(key, track);
+    else if (!track.existing) found.get(track).elsewhere ??= { twin: first.get(key) };
+  }
+  return tracks.map(track => found.get(track));
+}
+
+/**
+ * Settle what happens to a track whose file was found: what the user picked for it if
+ * that is still possible, or else the setting. A different file with the same name is
+ * never used in place of the user's.
+ */
+export function settleChoice(track, setting) {
+  const where = track.existing ? 'folder' : track.elsewhere ? 'playlist' : null;
+  if (!where) return;
+  const usual = where === 'folder' ? (setting === 'reuse' && track.differs ? 'both' : setting) : setting === 'both' ? 'both' : 'reuse';
+  track.choice = CHOICES[where].includes(track.picked) ? track.picked : usual;
 }

@@ -35,6 +35,13 @@
         <label for="smi-s-out">{{localize "SMI.Settings.Outside.Label"}}</label>
         <select id="smi-s-out" name="outsideDrop">{{selectOptions choices.outside selected=values.outsideDrop}}</select>
       </div>
+      <div class="smi-row">
+        <label for="smi-s-type">{{localize "SMI.Settings.Type.Label"}}</label>
+        <div class="smi-field">
+          <select id="smi-s-type" name="playlistType">{{selectOptions choices.types selected=values.playlistType}}</select>
+          <p class="smi-note">{{localize "SMI.Settings.Type.Hint"}}</p>
+        </div>
+      </div>
       {{#if others}}
       <div class="smi-row">
         <label for="smi-s-oth">{{localize "SMI.Settings.Others.Label"}}</label>
@@ -53,6 +60,10 @@
       </div>
       <label class="smi-check"><input type="checkbox" name="stripNumbers" {{checked values.stripNumbers}}> {{localize "SMI.Settings.StripNumbers"}}</label>
       <label class="smi-check"><input type="checkbox" name="underscores" {{checked values.underscores}}> {{localize "SMI.Settings.Underscores"}}</label>
+      <div class="smi-field">
+        <label class="smi-check"><input type="checkbox" name="credits" {{checked values.credits}}> {{localize "SMI.Settings.Credits"}}</label>
+        <p class="smi-note">{{localize "SMI.Settings.CreditsHint"}}</p>
+      </div>
     </section>
   </div>
   <footer class="smi-footer">

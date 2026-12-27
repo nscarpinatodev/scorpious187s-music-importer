@@ -1,11 +1,11 @@
 import { ThemeManager } from './lib.js';
 import { MODULE_ID, SETTINGS, UNPLAYABLE_EXTENSIONS } from './constants.js';
 import {
-  decideDrop, defaultFolder, extension, folderProblem, isSelected, markExisting, normalizeFolder, playlistDir, sortTracks,
-  trackFolder, trackName, uniqueName,
+  CHOICES, baseName, decideDrop, defaultFolder, extension, findSongs, folderOf, folderProblem, foundIn, isSelected, markExisting,
+  needsUpload, normalizeFolder, pathKey, playlistDir, pool, settleChoice, sortTracks, trackFolder, trackName, uniqueName,
 } from './files.js';
 import { ImportJob } from './importer.js';
-import { foundryIO } from './io.js';
+import { PLAYLIST_TYPES, foundryIO, playlistTypes } from './io.js';
 import { readTags } from './tags.js';
 import { canCreatePlaylists, canImport, canUseDestination, editablePlaylists, getSetting } from './settings.js';
 
@@ -32,26 +32,51 @@ function makeTrack({ file, dir = '' }) {
     dir,
     group: playlistDir(dir),
     fileName: file.name,
+    size: file.size,
     on: !blocked,
     blocked,
     existing: null,
+    elsewhere: null,
     status: null,
   };
 }
 
 /** Make tracks from files, named and in order. */
-async function makeTracks(items) {
-  const tracks = items.filter(({ file }) => isAudio(file)).map(makeTrack);
-  if (getSetting(SETTINGS.USE_TAGS)) {
-    const waiting = tracks.filter(track => !track.blocked);
-    const readNext = async () => {
-      for (let track = waiting.pop(); track; track = waiting.pop()) track.tags = await readTags(track.file);
-    };
-    await Promise.all(Array.from({ length: 8 }, readNext));
-  }
+const makeTracks = items => describeTracks(items.filter(({ file }) => isAudio(file)).map(makeTrack));
+
+/** Read what is stored in the files, then name the tracks and put them in order. */
+async function describeTracks(tracks) {
+  const useTags = getSetting(SETTINGS.USE_TAGS);
+  const useCredits = getSetting(SETTINGS.CREDITS);
+  await pool(tracks.filter(track => !track.blocked), 8, async track => {
+    if (track.path) {
+      track.file = await foundryIO.remoteFile(track.path);
+      track.size = track.file.size;
+    }
+    if (!useTags && !useCredits) return;
+    const tags = await readTags(track.file);
+    if (useTags) track.tags = tags;
+    if (useCredits) track.credits = ['artist', 'album', 'copyright', 'license'].filter(key => tags[key]).map(key => [t(`Credits.${key}`), tags[key]]);
+  });
   const options = { stripNumbers: getSetting(SETTINGS.STRIP_NUMBERS), underscores: getSetting(SETTINGS.UNDERSCORES) };
   for (const track of tracks) track.name = track.tags?.title ?? trackName(track.fileName, options);
   return sortTracks(tracks);
+}
+
+/** Credits as a track description, which Foundry shows as HTML. */
+function creditsHTML(credits) {
+  const { escapeHTML } = foundry.utils;
+  return credits?.length ? `<p>${credits.map(([label, text]) => `<strong>${escapeHTML(label)}:</strong> ${escapeHTML(text)}`).join('<br>')}</p>` : '';
+}
+
+/** Every track in the playlists this user can see. */
+const library = () => game.playlists.filter(p => p.visible)
+  .flatMap(p => Array.from(p.sounds, ({ path, name }) => ({ path, name, playlist: p.name, playlistId: p.id })));
+
+/** The folder most of a playlist's files are in. Discs count as the album they are part of. */
+function folderOfPlaylist(playlist) {
+  const folders = Map.groupBy(playlist.sounds.map(s => s.path && playlistDir(folderOf(s.path))).filter(f => f && !folderProblem(f, { reading: true })), f => f);
+  return [...folders.values()].sort((a, b) => b.length - a.length)[0]?.[0] ?? folderFor(playlist.name);
 }
 
 /** Show a notice if something takes long enough to look stuck. */
@@ -106,8 +131,17 @@ export async function openImport({ playlist, files = [] } = {}) {
   return app.show();
 }
 
+/** Look for files in a playlist's folder on the server that the playlist doesn't have yet. */
+export async function openUpdate(playlist) {
+  playlist = game.playlists.get(playlist?.id ?? playlist);
+  if (!canImport() || !playlist?.isOwner) return ui.notifications.warn('SMI.NoPermission', { localize: true });
+  const app = new ImportApp({ updating: playlist.id });
+  await withNotice(app.scan(folderOfPlaylist(playlist)));
+  return app.show();
+}
+
 /** The window that is still being filled in, or a new one. */
-const reviewWindow = () => [...foundry.applications.instances.values()].find(a => a instanceof ImportApp && !a.job) ?? new ImportApp();
+const reviewWindow = () => [...foundry.applications.instances.values()].find(a => a instanceof ImportApp && !a.job && !a.updating) ?? new ImportApp();
 
 /** The folders playlists can go in, by their full names. */
 function playlistFolders() {
@@ -133,6 +167,9 @@ const STATUS = {
  * One import from start to finish: review, progress, result. The import itself
  * is an ImportJob, which keeps going when this window is closed.
  *
+ * With the `updating` option, a playlist id, it adds files that are already on the
+ * server to that playlist instead.
+ *
  * The destination is a playlist id, 'new', 'each' (a new playlist for each
  * dropped folder), or '' until the user chooses.
  */
@@ -143,7 +180,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     tag: 'form',
     classes: ['smi-window', 'smi-import'],
     window: { title: 'SMI.ImportMusic', icon: 'fa-solid fa-file-import' },
-    position: { width: 760 },
+    position: { width: 800 },
     form: { handler: ImportApp.#onImport },
     actions: {
       addFiles: ImportApp.#onAddFiles,
@@ -159,11 +196,24 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     body: { template: `modules/${MODULE_ID}/templates/import.hbs`, scrollable: ['.smi-body'] },
   };
 
+  constructor({ updating = null, ...options } = {}) {
+    super({ ...options, ...(updating && { window: { title: 'SMI.UpdateFromFolder' } }) });
+    this.updating = updating;
+    if (updating) this.#destination = updating;
+  }
+
   job = null;
 
+  /** The playlist whose folder is being checked for new files. */
+  updating;
+
   #tracks = [];
-  /** Dropped folders and the name of the playlist each would make. '' holds loose files. */
+  /** Dropped folders, and the name and type of the playlist each would make. '' holds loose files. */
   #groups = new Map();
+  /** The type of new playlists. With several, each can have its own. */
+  #type = getSetting(SETTINGS.TYPE) in PLAYLIST_TYPES ? getSetting(SETTINGS.TYPE) : 'music';
+  /** The sizes of files on the server, by path. */
+  #sizes = new Map();
   #destination = '';
   /** The user chose the destination, so files added later do not change it. */
   #destinationChosen = false;
@@ -174,7 +224,9 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #folder = '';
   /** The user chose the folder, so it no longer follows the playlist. */
   #folderChosen = false;
-  #options = { setVolume: false, volume: 0.5, channel: '', fade: null, repeat: false };
+  /** The folder to check for new files does not exist. */
+  #folderMissing = false;
+  #options = { setVolume: false, volume: 0.5, channel: '', fade: null, repeat: null };
   /** The user changed the order. */
   #moved = false;
   /** The row being dragged. */
@@ -208,7 +260,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const { group } of tracks) {
       if (this.#groups.has(group)) continue;
       const others = [...this.#groups.values()].map(g => g.name);
-      this.#groups.set(group, { name: newPlaylistName(group.split('/').pop() || undefined, others) });
+      this.#groups.set(group, { name: newPlaylistName(group.split('/').pop() || undefined, others), type: this.#type });
     }
     if (parent) this.#parent = parent;
 
@@ -222,6 +274,35 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     await this.#update();
     this.#added.push(...tracks);
+  }
+
+  /** List the music in a folder on the server that the playlist doesn't have yet. */
+  async scan(folder) {
+    const check = ++this.#checks;
+    this.#folder = folder;
+    const top = folderProblem(folder, { reading: true }) ? { files: [], dirs: [] } : await foundryIO.browse(folder);
+    // Discs are part of the album, as they are when a folder is dropped.
+    const discs = (top?.dirs ?? []).map(dir => normalizeFolder(dir)).filter(dir => playlistDir(dir) !== dir);
+    const paths = [...top?.files ?? []];
+    for (const disc of discs) paths.push(...(await foundryIO.browse(disc))?.files ?? []);
+
+    const sounds = library();
+    const own = new Set(sounds.filter(s => s.playlistId === this.updating).map(s => pathKey(s.path)));
+    const others = new Map(sounds.filter(s => s.playlistId !== this.updating).map(s => [pathKey(s.path), s.playlist]));
+    const tracks = paths.filter(path => !own.has(pathKey(path))).map(path => ({ path, file: { name: baseName(path) } }))
+      .filter(({ file }) => isAudio(file))
+      .map(({ path, file }) => {
+        const track = Object.assign(makeTrack({ file, dir: folderOf(path) }), { path, group: '', usedBy: others.get(pathKey(path)) });
+        // In a shared folder these are most likely another playlist's music, not new files.
+        if (track.usedBy) track.on = false;
+        return track;
+      });
+    await describeTracks(tracks);
+    if (check !== this.#checks) return;
+    this.#stopListening();
+    this.#folderMissing = !top;
+    this.#tracks = sortTracks(tracks);
+    this.#added = [...this.#tracks];
   }
 
   /** Tracks whose length has not been read yet. */
@@ -259,7 +340,18 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const lists = await Promise.all([...byFolder.keys()].map(folder => folderProblem(folder) ? [] : foundryIO.list(folder)));
     if (check !== this.#checks) return;
     const choice = getSetting(SETTINGS.DUPLICATES);
-    [...byFolder.values()].forEach((tracks, i) => markExisting(tracks, lists[i], choice));
+    [...byFolder.values()].forEach((tracks, i) => markExisting(tracks, lists[i]));
+    const found = await findSongs(this.#tracks, library(), path => this.#sizeOf(path));
+    if (check !== this.#checks) return;
+    this.#tracks.forEach((track, i) => {
+      Object.assign(track, found[i]);
+      settleChoice(track, choice);
+    });
+  }
+
+  #sizeOf(path) {
+    if (!this.#sizes.has(path)) this.#sizes.set(path, foundryIO.sizeOf(path));
+    return this.#sizes.get(path);
   }
 
   /** Read each file's length, one at a time, and find files this browser cannot play. */
@@ -288,6 +380,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   #url(track) {
+    if (this.updating) return track.path;
     if (!this.#urls.has(track.id)) this.#urls.set(track.id, URL.createObjectURL(track.file));
     return this.#urls.get(track.id);
   }
@@ -310,11 +403,11 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   #rows() {
     const tracks = this.#tracks.map((track, i) => this.#trackContext(track, i));
     if (!this.#several) return tracks;
-    return [...this.#groups].flatMap(([key, { name }]) => {
+    return [...this.#groups].flatMap(([key, { name, type }]) => {
       const own = tracks.filter(row => row.group === key);
       const count = own.filter(row => !row.dim).length;
       return [{
-        heading: true, key, name, id: `${this.id}-group-${[...this.#groups.keys()].indexOf(key)}`,
+        heading: true, key, name, type, id: `${this.id}-group-${[...this.#groups.keys()].indexOf(key)}`,
         on: own.some(row => row.on), locked: this.stage !== 'review', count: plural('TrackCount', count),
       }, ...own];
     });
@@ -322,10 +415,12 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #trackContext(track, index) {
     const reviewing = this.stage === 'review';
+    const where = foundIn(track);
     const row = {
       group: track.group, position: index + 1, total: this.#tracks.length,
       id: track.id, name: track.name, fileName: track.fileName, on: track.on, blocked: track.blocked,
-      length: this.#length(track), size: this.#megabytes(track.file.size),
+      length: this.#length(track), size: track.size ? this.#megabytes(track.size) : '\u2013',
+      details: [track.fileName, ...(track.credits ?? []).map(([label, text]) => `${label}: ${text}`)].join('\n'),
       dim: !isSelected(track), listening: this.#listening === track.id,
       locked: !reviewing || track.blocked,
     };
@@ -333,10 +428,21 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (track.blocked) status('Midi', 'failed');
     else if (!reviewing) {
       const [key, color] = STATUS[track.status] ?? ['Skipped', 'inactive'];
-      status(track.status === 'added' && track.reused ? 'Reused' : key, color);
+      status(track.status === 'added' && !track.uploaded && !this.updating ? 'Reused' : key, color);
     }
     else if (track.unplayable) status('Unplayable', 'failed');
-    else if (track.existing) row.choice = track.choice;
+    else if (track.usedBy) {
+      status('UsedBy', 'inactive');
+      row.status = t('Status.UsedBy', { playlist: track.usedBy });
+    }
+    else if (this.updating) status('InFolder', 'available');
+    else if (where) {
+      row.choice = track.choice;
+      row.choices = Object.fromEntries(CHOICES[where].map(k => [k, t(`Found.${where}.${k}`)]));
+      const { path, playlist } = track.elsewhere ?? {};
+      row.found = where === 'folder' ? t(track.differs ? 'Found.Different' : 'Found.InFolder', { file: baseName(track.existing) })
+        : where === 'playlist' ? t('Found.InPlaylist', { playlist, path: normalizeFolder(path) }) : t('Found.InList');
+    }
     else status('New', 'available');
     return row;
   }
@@ -344,12 +450,12 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     const { stage, job } = this;
-    Object.assign(context, { stage, id: this.id, reviewing: stage === 'review', rows: this.#rows() });
+    Object.assign(context, { stage, id: this.id, reviewing: stage === 'review', updating: !!this.updating, types: playlistTypes(), rows: this.#rows() });
 
     if (stage === 'review') {
       const selected = this.#tracks.filter(isSelected);
-      const bytes = selected.reduce((sum, track) => sum + (track.existing && track.choice === 'reuse' ? 0 : track.file.size), 0);
-      const problem = folderProblem(this.#folder);
+      const bytes = selected.reduce((sum, track) => sum + (needsUpload(track) ? track.size : 0), 0);
+      const problem = folderProblem(this.#folder, { reading: !!this.updating }) ?? (this.#folderMissing ? 'Missing' : null);
       const playlists = Object.fromEntries(editablePlaylists().map(p => [p.id, p.name]));
       const canCreate = canCreatePlaylists();
       if (canCreate) playlists.new = t('NewPlaylist');
@@ -357,25 +463,33 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const parents = this.#makesNew ? playlistFolders() : {};
       const subfolders = getSetting(SETTINGS.SUBFOLDERS);
       const channels = Object.fromEntries(Object.entries(CONST.AUDIO_CHANNELS).map(([k, label]) => [k, game.i18n.localize(label)]));
+      const types = this.#several ? new Set([...this.#groups.values()].map(g => g.type)) : new Set([this.#type]);
+      const type = types.size === 1 ? [...types][0] : '';
       return Object.assign(context, {
+        makesNew: this.#makesNew,
+        type,
+        typeLabel: t(this.#several ? 'TypeOfAll' : 'TypeOf'),
+        typeHint: t(type ? `TypeHint.${type}` : 'TypeHint.varies'),
+        repeats: this.#options.repeat ?? !!foundryIO.soundDefaults(this.#makesNew ? { type } : { playlistId: this.#destination })?.repeat,
         destination: this.#destination,
         needsDestination: !this.#destination,
         isNew: this.#destination === 'new',
         newName: this.#newName,
         folder: this.#folder,
         folderError: problem ? t(`FolderError.${problem}`) : null,
-        folderHint: t(subfolders === 'dropped' && this.#tracks.some(track => track.dir) ? 'FolderHintDropped'
+        folderHint: t(this.updating ? 'FolderHintUpdate' : subfolders === 'dropped' && this.#tracks.some(track => track.dir) ? 'FolderHintDropped'
           : subfolders === 'playlist' && this.#several ? 'FolderHintEach' : 'FolderHint'),
         parents: foundry.utils.isEmpty(parents) ? null : { '': t('NoPlaylistFolder'), ...parents },
         parent: this.#parent,
         sortNote: this.#moved && game.playlists.get(this.#destination)?.sorting === CONST.PLAYLIST_SORT_MODES.ALPHABETICAL,
         playlists,
-        duplicates: Object.fromEntries(['reuse', 'both', 'replace', 'skip'].map(k => [k, t(`Duplicate.${k}`)])),
         options: this.#options,
         volumePercent: Math.round(this.#options.volume * 100),
         channels: { '': t('Options.ChannelDefault'), ...channels },
-        summary: this.#tracks.length ? plural('Summary', selected.length, { size: this.#megabytes(bytes) }) : '',
-        importLabel: selected.length ? plural('ImportTracks', selected.length) : t('Import'),
+        summary: !this.#tracks.length ? '' : this.updating ? plural('SummaryUpdate', this.#tracks.length)
+          : plural('Summary', selected.length, { size: this.#megabytes(bytes) }),
+        importLabel: this.updating ? selected.length ? plural('AddTracks', selected.length) : t('Add')
+          : selected.length ? plural('ImportTracks', selected.length) : t('Import'),
         ready: this.#ready(),
       });
     }
@@ -395,7 +509,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     return Object.assign(context, {
       heading: this.#resultText(),
-      hint: job.folderFailed ? t('FolderFailed', { folder: job.folderFailed }) : failed ? t('FailedHint') : null,
+      hint: job.folderFailed ? t('FolderFailed', { folder: job.folderFailed }) : failed && !this.updating ? t('FailedHint') : null,
       canUndo: job.tracks.some(track => track.soundId) && job.targets.every(target => job.playlist(target)?.isOwner ?? true),
       retryLabel: failed + stopped ? t(stopped ? 'ImportRest' : 'RetryFailed') : null,
     });
@@ -469,7 +583,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const track = this.#trackOf(el);
     if (track) {
       if (el.classList.contains('smi-on')) track.on = el.checked;
-      else if (el.classList.contains('smi-choice')) track.choice = el.value;
+      else if (el.classList.contains('smi-choice')) track.choice = track.picked = el.value;
       else return;
       return this.render();
     }
@@ -480,6 +594,10 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         for (const other of this.#tracks) if (other.group === key && !other.blocked) other.on = el.checked;
         return this.render();
       }
+      if (el.classList.contains('smi-type')) {
+        group.type = el.value;
+        return this.render();
+      }
       group.name = el.value.trim() || newPlaylistName(key.split('/').pop() || undefined);
       await this.#update();
       return this.render();
@@ -488,7 +606,15 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
       case 'destination': this.#destination = el.value; this.#destinationChosen = true; break;
       case 'newName': this.#newName = el.value; this.#nameChosen = !!el.value.trim(); break;
       case 'parent': this.#parent = el.value; return;
+      case 'type':
+        this.#type = el.value;
+        for (const group of this.#groups.values()) group.type = el.value;
+        return this.render();
       case 'folder':
+        if (this.updating) {
+          await withNotice(this.scan(normalizeFolder(el.value)));
+          return this.rendered ? this.show() : undefined;
+        }
         this.#folder = normalizeFolder(el.value);
         this.#folderChosen = !!this.#folder;
         break;
@@ -565,7 +691,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
       return [track];
     });
     this.#moved = true;
-    if (this.#several) await this.#checkFolders();
+    if (!this.updating) await this.#checkFolders();
     await this.render();
   }
 
@@ -576,7 +702,7 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ...(setVolume && { volume: foundry.audio.AudioHelper.inputToVolume(volume) }),
       ...(channel && { channel }),
       ...(fade != null && { fade }),
-      ...(repeat && { repeat }),
+      ...(repeat !== null && { repeat }),
     };
   }
 
@@ -598,18 +724,21 @@ export class ImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   #ready() {
-    return this.#tracks.some(isSelected) && !folderProblem(this.#folder)
+    return this.#tracks.some(isSelected) && (!!this.updating || !folderProblem(this.#folder))
       && canUseDestination(this.#makesNew ? 'new' : this.#destination)
       && (this.#destination !== 'new' || !!this.#newName.trim());
   }
 
   #import() {
     this.#stopListening();
-    const make = newName => ({ newName, parent: this.#parent });
-    const single = this.#makesNew ? make(this.#newName.trim()) : { playlistId: this.#destination };
-    const targets = new Map([...this.#groups].map(([key, group]) => [key, make(group.name)]));
+    const make = (newName, type) => ({ newName, type, parent: this.#parent });
+    const single = this.#makesNew ? make(this.#newName.trim(), this.#type) : { playlistId: this.#destination };
+    const targets = new Map([...this.#groups].map(([key, group]) => [key, make(group.name, group.type)]));
     const tracks = this.#tracks.filter(isSelected);
-    for (const track of tracks) track.target = this.#several ? targets.get(track.group) : single;
+    for (const track of tracks) {
+      track.target = this.#several ? targets.get(track.group) : single;
+      track.description = creditsHTML(track.credits);
+    }
     this.job = new ImportJob({ tracks, options: this.#soundOptions(), io: foundryIO });
     return this.#run(this.job.start());
   }

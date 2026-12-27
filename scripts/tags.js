@@ -1,5 +1,5 @@
 /**
- * Titles and track numbers stored inside audio files. Reads only the parts of a
+ * Titles, track numbers and credits stored inside audio files. Reads only the parts of a
  * file it needs, and nothing here touches Foundry or the page.
  *
  * Covers ID3v2 (MP3, AAC, WAV), FLAC, Ogg Vorbis, Opus, MP4 and WAV INFO.
@@ -10,6 +10,13 @@ const CHUNK = 65536;
 /** Limits for damaged files: parts walked, and bytes of tag text held at once. */
 const MAX_PARTS = 2000;
 const MAX_TAG = 4 * 1048576;
+const MAX_TEXT = 500;
+
+/** Keep the first of each tag, except artists: a file can name each on its own. */
+function put(tags, key, value) {
+  if (key === 'artist' && tags.artist) tags.artist += `, ${value}`;
+  else tags[key] ??= value;
+}
 
 /** Reads pieces of a file, keeping the last chunk because most reads are close together. */
 class Reader {
@@ -35,8 +42,8 @@ class Reader {
 
 /**
  * @param {Blob} blob
- * @returns {Promise<{title?: string, track?: number, disc?: number}>} Only what the
- *   file has. Never rejects for a damaged file.
+ * @returns {Promise<{title?: string, track?: number, disc?: number, artist?: string,
+ *   album?: string, copyright?: string, license?: string}>} Only what the file has. Never rejects for a damaged file.
  */
 export async function readTags(blob) {
   try {
@@ -61,13 +68,14 @@ export async function readTags(blob) {
 }
 
 /** Drop empty values, and take 3 from "3/12". */
-function tidy({ title, track, disc }) {
+function tidy({ track, disc, ...texts }) {
   const number = value => {
     const n = parseInt(value, 10);
     return n > 0 ? n : undefined;
   };
-  const text = title?.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const tags = { title: text || undefined, track: number(track), disc: number(disc) };
+  const text = value => value?.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT) || undefined;
+  const tags = { track: number(track), disc: number(disc) };
+  for (const [key, value] of Object.entries(texts)) tags[key] = text(value);
   return Object.fromEntries(Object.entries(tags).filter(([, value]) => value !== undefined));
 }
 
@@ -86,7 +94,10 @@ const utf8 = bytes => new TextDecoder('utf-8').decode(bytes);
 /*  ID3v2                                       */
 /* -------------------------------------------- */
 
-const ID3_FRAMES = { TIT2: 'title', TT2: 'title', TRCK: 'track', TRK: 'track', TPOS: 'disc', TPA: 'disc' };
+const ID3_FRAMES = {
+  TIT2: 'title', TT2: 'title', TRCK: 'track', TRK: 'track', TPOS: 'disc', TPA: 'disc', TPE1: 'artist', TP1: 'artist',
+  TALB: 'album', TAL: 'album', TCOP: 'copyright', TCR: 'copyright', WCOP: 'license', WCP: 'license',
+};
 
 /** Undo ID3's "unsynchronisation", which adds a zero after each 0xFF. */
 function resync(bytes) {
@@ -99,16 +110,18 @@ function resync(bytes) {
   return out.subarray(0, n);
 }
 
-/** A text frame: one byte for the encoding, then the text, up to the first empty character. */
+const latin = bytes => new TextDecoder('windows-1252').decode(bytes);
+
+/** A text frame: one byte for the encoding, then values with an empty character between them. */
 function id3Text(bytes) {
   const encoding = bytes[0];
   let body = bytes.subarray(1);
-  if (encoding === 0) return new TextDecoder('windows-1252').decode(body).split('\0')[0];
-  if (encoding === 3) return utf8(body).split('\0')[0];
+  if (encoding === 0) return latin(body).split('\0');
+  if (encoding === 3) return utf8(body).split('\0');
   let bigEndian = encoding === 2;
   if (body[0] === 0xff && body[1] === 0xfe) { body = body.subarray(2); bigEndian = false; }
   else if (body[0] === 0xfe && body[1] === 0xff) { body = body.subarray(2); bigEndian = true; }
-  return new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le').decode(body).split('\0')[0];
+  return new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le').decode(body).split('\0');
 }
 
 async function readId3(reader, start) {
@@ -150,7 +163,11 @@ async function readId3(reader, start) {
         if (frameFlags & 0x02 || flags & 0x80) data = resync(data);
       }
       // Skip compressed and encrypted frames.
-      if (!(frameFlags & (version === 4 ? 0x0c : 0xc0))) tags[key] ??= id3Text(data);
+      if (!(frameFlags & (version === 4 ? 0x0c : 0xc0))) {
+        // Links have no encoding byte.
+        const values = key === 'license' ? latin(data).split('\0') : id3Text(data);
+        put(tags, key, key === 'artist' ? values.filter(Boolean).join(', ') : values[0]);
+      }
     }
     position += headerSize + length;
   }
@@ -161,7 +178,9 @@ async function readId3(reader, start) {
 /*  FLAC and Ogg                                */
 /* -------------------------------------------- */
 
-const COMMENTS = { TITLE: 'title', TRACKNUMBER: 'track', DISCNUMBER: 'disc' };
+const COMMENTS = {
+  TITLE: 'title', TRACKNUMBER: 'track', DISCNUMBER: 'disc', ARTIST: 'artist', ALBUM: 'album', COPYRIGHT: 'copyright', LICENSE: 'license',
+};
 
 function vorbisComments(bytes) {
   const tags = {};
@@ -175,7 +194,7 @@ function vorbisComments(bytes) {
       const text = utf8(bytes.subarray(position, position + length));
       const split = text.indexOf('=');
       const key = COMMENTS[text.slice(0, split).toUpperCase()];
-      if (key) tags[key] ??= text.slice(split + 1);
+      if (key) put(tags, key, text.slice(split + 1));
     }
     position += length;
   }
@@ -238,6 +257,10 @@ async function* atoms(reader, position, end) {
   }
 }
 
+const MP4_ATOMS = {
+  '\u00a9nam': 'title', trkn: 'track', disk: 'disc', '\u00a9ART': 'artist', '\u00a9alb': 'album', cprt: 'copyright',
+};
+
 async function readMp4(reader) {
   let range = [0, reader.size];
   for (const name of ['moov', 'udta', 'meta', 'ilst']) {
@@ -250,11 +273,11 @@ async function readMp4(reader) {
   }
   const tags = {};
   for await (const [id, start, end] of atoms(reader, ...range)) {
-    const key = { '\u00a9nam': 'title', trkn: 'track', disk: 'disc' }[id];
+    const key = MP4_ATOMS[id];
     if (!key || end - start > CHUNK) continue;
     // A "data" atom: size, name, type and language, then the value.
     const value = (await reader.read(start, end - start)).subarray(16);
-    tags[key] = key === 'title' ? utf8(value) : be(value, 2, 2);
+    tags[key] = key === 'track' || key === 'disc' ? be(value, 2, 2) : utf8(value);
   }
   return tags;
 }
@@ -263,7 +286,7 @@ async function readMp4(reader) {
 /*  WAV                                         */
 /* -------------------------------------------- */
 
-const INFO = { INAM: 'title', ITRK: 'track', IPRT: 'track' };
+const INFO = { INAM: 'title', ITRK: 'track', IPRT: 'track', IART: 'artist', IPRD: 'album', ICOP: 'copyright' };
 
 async function readWav(reader) {
   let info = {};

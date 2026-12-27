@@ -20,7 +20,9 @@ export function registerSettings() {
   register(SETTINGS.DUPLICATES, String, 'reuse');
   register(SETTINGS.ON_DROP, String, 'review');
   register(SETTINGS.OUTSIDE, String, 'ask');
+  register(SETTINGS.TYPE, String, 'music');
   register(SETTINGS.USE_TAGS, Boolean, true);
+  register(SETTINGS.CREDITS, Boolean, true);
   register(SETTINGS.STRIP_NUMBERS, Boolean, true);
   register(SETTINGS.UNDERSCORES, Boolean, true);
   register(SETTINGS.OTHER_MODULES, String, 'mine');
@@ -39,7 +41,7 @@ export function leavesDropsAlone() {
 }
 
 /* -------------------------------------------- */
-/*  Permissions: Foundry's own                  */
+/*  Permissions                                 */
 /* -------------------------------------------- */
 
 export const canCreatePlaylists = () => foundry.documents.Playlist.implementation.canUserCreate(game.user);
@@ -55,9 +57,13 @@ export function canUseDestination(destination) {
   return !!game.playlists.get(destination)?.isOwner;
 }
 
-/** Browsing is needed as well as uploading, to see which files are already there. */
+/**
+ * May this user use the module at all? Only Gamemasters and Assistant GMs, whatever
+ * players are allowed to do in Foundry, and they still need Foundry's own permissions.
+ * Browsing is needed as well as uploading, to see which files are already there.
+ */
 export function canImport() {
   const user = game.user;
-  return !!user && user.can('FILES_UPLOAD') && user.can('FILES_BROWSE')
+  return !!user?.isGM && user.can('FILES_UPLOAD') && user.can('FILES_BROWSE')
     && (canCreatePlaylists() || game.playlists.some(p => p.isOwner));
 }
